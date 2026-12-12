@@ -1,0 +1,332 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Core Security & Validation Helpers
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidServerTime(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isNonLocalUriString(val, maxLen) {
+      return val is string &&
+             val.size() >= 1 &&
+             val.size() <= maxLen &&
+             !val.matches('^(?i)(content|file)://.*');
+    }
+
+    function parentBusinessExists(userId, businessId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/businesses/$(businessId));
+    }
+
+    // =========================================================================
+    // Entity Validators (Anti-Update-Gap Blueprints)
+    // =========================================================================
+    function isValidBusinessWorkspace(data, userId) {
+      return data.keys().hasAll([
+               'ownerUid', 'name', 'industry', 'region', 'automationMode', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'ownerUid', 'name', 'industry', 'region', 'automationMode', 'createdAt', 'updatedAt'
+             ]) &&
+             data.ownerUid == userId &&
+             data.ownerUid == request.auth.uid &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.industry is string && data.industry.size() >= 2 && data.industry.size() <= 60 &&
+             data.region is string && data.region.size() >= 2 && data.region.size() <= 60 &&
+             data.automationMode in ['MANUAL', 'APPROVAL_REQUIRED'] &&
+             isValidServerTime(data.createdAt) &&
+             isValidServerTime(data.updatedAt);
+    }
+
+    function isValidBrandGuideline(data, userId, businessId) {
+      return data.keys().hasAll([
+               'ownerUid', 'businessId', 'tagline', 'voiceTone', 'targetAudience',
+               'primaryColorHex', 'accentColorHex', 'contactLine', 'bannedPhrases', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'ownerUid', 'businessId', 'tagline', 'voiceTone', 'targetAudience',
+               'primaryColorHex', 'accentColorHex', 'contactLine', 'bannedPhrases',
+               'remoteAssetId', 'remoteAssetProvider', 'remoteAssetObjectKey', 'remoteAssetChecksumSha256',
+               'updatedAt'
+             ]) &&
+             data.ownerUid == userId &&
+             data.ownerUid == request.auth.uid &&
+             data.businessId == businessId &&
+             data.tagline is string && data.tagline.size() <= 140 &&
+             data.voiceTone is string && data.voiceTone.size() >= 2 && data.voiceTone.size() <= 80 &&
+             data.targetAudience is string && data.targetAudience.size() <= 180 &&
+             data.primaryColorHex is string && data.primaryColorHex.matches('^#[0-9A-Fa-f]{6}$') &&
+             data.accentColorHex is string && data.accentColorHex.matches('^#[0-9A-Fa-f]{6}$') &&
+             data.contactLine is string && data.contactLine.size() <= 140 &&
+             data.bannedPhrases is list &&
+             data.bannedPhrases.size() <= 20 &&
+             (data.bannedPhrases.size() == 0 || data.bannedPhrases[0] is string) &&
+             (!('remoteAssetId' in data) || isNonLocalUriString(data.remoteAssetId, 128)) &&
+             (!('remoteAssetProvider' in data) || (data.remoteAssetProvider is string && data.remoteAssetProvider.size() >= 2 && data.remoteAssetProvider.size() <= 64)) &&
+             (!('remoteAssetObjectKey' in data) || isNonLocalUriString(data.remoteAssetObjectKey, 256)) &&
+             (!('remoteAssetChecksumSha256' in data) || (data.remoteAssetChecksumSha256 is string && data.remoteAssetChecksumSha256.matches('^[a-fA-F0-9]{64}$'))) &&
+             isValidServerTime(data.updatedAt);
+    }
+
+    function isValidDraftStatus(status) {
+      return status in ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'CHANGES_REQUESTED'];
+    }
+
+    function isValidApprovalTransition(fromStatus, toStatus) {
+      return (fromStatus == 'DRAFT' && toStatus == 'PENDING_APPROVAL') ||
+             (fromStatus == 'PENDING_APPROVAL' && toStatus in ['APPROVED', 'CHANGES_REQUESTED']) ||
+             (fromStatus == 'CHANGES_REQUESTED' && toStatus in ['PENDING_APPROVAL', 'DRAFT']) ||
+             (fromStatus == 'APPROVED' && toStatus == 'CHANGES_REQUESTED');
+    }
+
+    function isValidCampaignDraft(data, userId, businessId) {
+      return data.keys().hasAll([
+               'ownerUid', 'businessId', 'clientRequestId', 'title', 'platformTarget',
+               'headline', 'caption', 'ctaText', 'hashtags', 'posterTemplateId',
+               'status', 'version', 'providerModel', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'ownerUid', 'businessId', 'clientRequestId', 'title', 'platformTarget',
+               'festivalId', 'headline', 'caption', 'ctaText', 'hashtags',
+               'posterTemplateId', 'explicitOfferText', 'status', 'version',
+               'reviewerNote', 'providerModel', 'createdAt', 'updatedAt'
+             ]) &&
+             data.ownerUid == userId &&
+             data.ownerUid == request.auth.uid &&
+             data.businessId == businessId &&
+             isValidId(data.clientRequestId) && data.clientRequestId.size() >= 4 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.platformTarget in ['INSTAGRAM', 'LINKEDIN', 'WHATSAPP', 'FACEBOOK', 'X'] &&
+             (!('festivalId' in data) || (data.festivalId is string && data.festivalId.size() >= 1 && data.festivalId.size() <= 128)) &&
+             data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 140 &&
+             data.caption is string && data.caption.size() >= 5 && data.caption.size() <= 2200 &&
+             data.ctaText is string && data.ctaText.size() >= 2 && data.ctaText.size() <= 80 &&
+             data.hashtags is list &&
+             data.hashtags.size() <= 15 &&
+             (data.hashtags.size() == 0 || data.hashtags[0] is string) &&
+             data.posterTemplateId in ['EDITORIAL_FRAME', 'BOLD_PROMO_SPLIT', 'FESTIVAL_RIBBON'] &&
+             (!('explicitOfferText' in data) || (data.explicitOfferText is string && data.explicitOfferText.size() <= 100)) &&
+             isValidDraftStatus(data.status) &&
+             data.version is int && data.version >= 1 &&
+             (!('reviewerNote' in data) || (data.reviewerNote is string && data.reviewerNote.size() <= 500)) &&
+             data.providerModel is string && data.providerModel.size() >= 2 && data.providerModel.size() <= 80 &&
+             isValidServerTime(data.createdAt) &&
+             isValidServerTime(data.updatedAt);
+    }
+
+    function isValidMarketingEvent(data, userId, businessId) {
+      return data.keys().hasAll([
+               'ownerUid', 'businessId', 'title', 'dateIso', 'country', 'state', 'language',
+               'dateType', 'dateSource', 'verificationStatus', 'businessRelevance',
+               'category', 'suggestedAngle', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'ownerUid', 'businessId', 'title', 'dateIso', 'country', 'state', 'language',
+               'dateType', 'dateSource', 'verificationStatus', 'businessRelevance',
+               'category', 'suggestedAngle', 'createdAt'
+             ]) &&
+             data.ownerUid == userId &&
+             data.ownerUid == request.auth.uid &&
+             data.businessId == businessId &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.dateIso is string && data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+             data.country is string && data.country.size() >= 2 && data.country.size() <= 16 &&
+             data.state is string && data.state.size() <= 40 &&
+             data.language is string && data.language.size() >= 2 && data.language.size() <= 16 &&
+             data.dateType in ['FIXED_DATE', 'VARIABLE_LUNAR_REGIONAL'] &&
+             data.dateSource is string && data.dateSource.size() >= 2 && data.dateSource.size() <= 120 &&
+             data.verificationStatus in ['VERIFIED_FIXED', 'YEAR_VERIFIED', 'UNVERIFIED_NEEDS_REVIEW'] &&
+             data.businessRelevance is string && data.businessRelevance.size() >= 2 && data.businessRelevance.size() <= 160 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+             data.suggestedAngle is string && data.suggestedAngle.size() >= 2 && data.suggestedAngle.size() <= 300 &&
+             isValidServerTime(data.createdAt);
+    }
+
+    function isValidClientAuditLog(data, userId, businessId) {
+      return data.keys().hasAll([
+               'ownerUid', 'businessId', 'actorUid', 'trustOrigin',
+               'action', 'targetType', 'targetId', 'summary', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'ownerUid', 'businessId', 'actorUid', 'trustOrigin',
+               'action', 'targetType', 'targetId', 'fromStatus', 'toStatus',
+               'draftVersion', 'summary', 'createdAt'
+             ]) &&
+             data.ownerUid == userId &&
+             data.ownerUid == request.auth.uid &&
+             data.actorUid == request.auth.uid &&
+             data.businessId == businessId &&
+             // Clients are strictly forbidden from creating SERVER_VERIFIED audit records
+             data.trustOrigin == 'CLIENT_APPEND_ONLY' &&
+             data.action in [
+               'WORKSPACE_CREATED', 'WORKSPACE_UPDATED', 'BRAND_MEMORY_UPDATED',
+               'DRAFT_CREATED', 'DRAFT_EDITED', 'DRAFT_SUBMITTED',
+               'DRAFT_APPROVED', 'DRAFT_CHANGES_REQUESTED', 'DRAFT_REOPENED',
+               'EVENT_CREATED'
+             ] &&
+             data.targetType in ['WORKSPACE', 'BRAND_MEMORY', 'DRAFT', 'EVENT'] &&
+             isValidId(data.targetId) &&
+             (!('fromStatus' in data) || isValidDraftStatus(data.fromStatus)) &&
+             (!('toStatus' in data) || isValidDraftStatus(data.toStatus)) &&
+             (!('draftVersion' in data) || (data.draftVersion is int && data.draftVersion >= 1)) &&
+             data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 280 &&
+             isValidServerTime(data.createdAt);
+    }
+
+    // =========================================================================
+    // Owner-Scoped Tenant Hierarchy: /users/{userId}/businesses/{businessId}
+    // =========================================================================
+    match /users/{userId}/businesses/{businessId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(businessId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(businessId) &&
+                       isValidBusinessWorkspace(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(businessId) &&
+                       isValidBusinessWorkspace(incoming(), userId) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'industry', 'region', 'automationMode', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(businessId);
+
+      // Brand Memory (singleton document: guideline)
+      match /brand/{guidelineId} {
+        allow list: if isOwner(userId) && isValidId(businessId);
+        allow get: if isOwner(userId) && isValidId(businessId) && guidelineId == 'guideline';
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         guidelineId == 'guideline' &&
+                         isValidBrandGuideline(incoming(), userId, businessId) &&
+                         parentBusinessExists(userId, businessId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         guidelineId == 'guideline' &&
+                         isValidBrandGuideline(incoming(), userId, businessId) &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().businessId == existing().businessId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'tagline', 'voiceTone', 'targetAudience',
+                           'primaryColorHex', 'accentColorHex', 'contactLine', 'bannedPhrases',
+                           'remoteAssetId', 'remoteAssetProvider', 'remoteAssetObjectKey',
+                           'remoteAssetChecksumSha256', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(businessId) && guidelineId == 'guideline';
+      }
+
+      // Campaign Drafts (Universal Optimistic Concurrency + Action-Based Updates)
+      match /drafts/{draftId} {
+        allow list: if isOwner(userId) && isValidId(businessId);
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(draftId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(draftId) &&
+                         isValidCampaignDraft(incoming(), userId, businessId) &&
+                         incoming().status == 'DRAFT' &&
+                         incoming().version == 1 &&
+                         parentBusinessExists(userId, businessId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(draftId) &&
+                         isValidCampaignDraft(incoming(), userId, businessId) &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().businessId == existing().businessId &&
+                         incoming().clientRequestId == existing().clientRequestId &&
+                         incoming().providerModel == existing().providerModel &&
+                         incoming().createdAt == existing().createdAt &&
+                         // Universal monotonic optimistic concurrency lock on EVERY draft mutation
+                         incoming().version == existing().version + 1 && (
+                           // Action A: Content edit (only allowed in DRAFT or CHANGES_REQUESTED)
+                           (
+                             existing().status in ['DRAFT', 'CHANGES_REQUESTED'] &&
+                             incoming().status == existing().status &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'title', 'platformTarget', 'festivalId', 'headline', 'caption',
+                               'ctaText', 'hashtags', 'posterTemplateId', 'explicitOfferText',
+                               'version', 'updatedAt'
+                             ])
+                           ) ||
+                           // Action B: Approval state transition (strictly validated transition graph)
+                           (
+                             isValidApprovalTransition(existing().status, incoming().status) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'status', 'reviewerNote', 'version', 'updatedAt'
+                             ])
+                           )
+                         );
+
+        allow delete: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(draftId) &&
+                         existing().status in ['DRAFT', 'CHANGES_REQUESTED'];
+      }
+
+      // Custom Marketing & Festival Events
+      match /events/{eventId} {
+        allow list: if isOwner(userId) && isValidId(businessId);
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(eventId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(eventId) &&
+                         isValidMarketingEvent(incoming(), userId, businessId) &&
+                         parentBusinessExists(userId, businessId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(businessId) && isValidId(eventId);
+      }
+
+      // Append-Only Client Audit Logs (Immutable — no updates or deletes)
+      match /auditLogs/{logId} {
+        allow list: if isOwner(userId) && isValidId(businessId);
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(logId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(logId) &&
+                         isValidClientAuditLog(incoming(), userId, businessId) &&
+                         parentBusinessExists(userId, businessId);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "BusinessWorkspace": {
+      "title": "BusinessWorkspace",
+      "description": "Owner-scoped business tenant workspace in Phase 1 (collaborative multi-user membership deferred to Phase 2).",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this business tenant."
+        },
+        "name": {
+          "type": "string",
+          "description": "Verified display name of the business (2-80 chars)."
+        },
+        "industry": {
+          "type": "string",
+          "description": "Primary business industry or category (2-60 chars)."
+        },
+        "region": {
+          "type": "string",
+          "description": "Primary market country/state region (2-60 chars)."
+        },
+        "automationMode": {
+          "type": "string",
+          "enum": ["MANUAL", "APPROVAL_REQUIRED"],
+          "description": "Publishing governance mode. Autonomous publishing is strictly prohibited in Phase 1."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["ownerUid", "name", "industry", "region", "automationMode", "createdAt", "updatedAt"]
+    },
+    "BrandGuideline": {
+      "title": "BrandGuideline",
+      "description": "Structured brand memory stored per business. Never persists Android Photo Picker content:// URIs or local file:// paths.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "businessId": { "type": "string" },
+        "tagline": { "type": "string", "description": "Optional tagline (0-140 chars)." },
+        "voiceTone": { "type": "string", "description": "Brand communication style (2-80 chars)." },
+        "targetAudience": { "type": "string", "description": "Target customer segment (0-180 chars)." },
+        "primaryColorHex": { "type": "string", "description": "6-digit hex color e.g. #242B6E." },
+        "accentColorHex": { "type": "string", "description": "6-digit hex color e.g. #E25845." },
+        "contactLine": { "type": "string", "description": "Verified business contact line for deterministic posters (0-140 chars)." },
+        "bannedPhrases": { "type": "array", "description": "Prohibited phrases (max 20 entries)." },
+        "remoteAssetId": { "type": "string", "description": "Optional remote cloud asset ID (Phase 2+; rejects content:// and file://)." },
+        "remoteAssetProvider": { "type": "string", "description": "Optional remote storage adapter provider ID." },
+        "remoteAssetObjectKey": { "type": "string", "description": "Optional remote storage object key (rejects content:// and file://)." },
+        "remoteAssetChecksumSha256": { "type": "string", "description": "Optional SHA-256 digest of remote logo asset." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "ownerUid",
+        "businessId",
+        "tagline",
+        "voiceTone",
+        "targetAudience",
+        "primaryColorHex",
+        "accentColorHex",
+        "contactLine",
+        "bannedPhrases",
+        "updatedAt"
+      ]
+    },
+    "CampaignDraft": {
+      "title": "CampaignDraft",
+      "description": "Versioned marketing campaign draft with universal optimistic locking and strict approval transitions.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "businessId": { "type": "string" },
+        "clientRequestId": { "type": "string", "description": "Idempotency key preventing duplicate draft creation." },
+        "title": { "type": "string" },
+        "platformTarget": { "type": "string", "enum": ["INSTAGRAM", "LINKEDIN", "WHATSAPP", "FACEBOOK", "X"] },
+        "festivalId": { "type": "string", "description": "Optional linked festival or marketing event ID." },
+        "headline": { "type": "string" },
+        "caption": { "type": "string" },
+        "ctaText": { "type": "string" },
+        "hashtags": { "type": "array", "description": "Up to 15 hashtags." },
+        "posterTemplateId": { "type": "string", "enum": ["EDITORIAL_FRAME", "BOLD_PROMO_SPLIT", "FESTIVAL_RIBBON"] },
+        "explicitOfferText": { "type": "string", "description": "Optional user-supplied offer or price string." },
+        "status": { "type": "string", "enum": ["DRAFT", "PENDING_APPROVAL", "APPROVED", "CHANGES_REQUESTED"] },
+        "version": { "type": "integer", "description": "Monotonic optimistic concurrency version starting at 1." },
+        "reviewerNote": { "type": "string", "description": "Optional reviewer feedback recorded during approval transitions." },
+        "providerModel": { "type": "string", "description": "AI provider/model identifier or MANUAL_AUTHOR." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "businessId",
+        "clientRequestId",
+        "title",
+        "platformTarget",
+        "headline",
+        "caption",
+        "ctaText",
+        "hashtags",
+        "posterTemplateId",
+        "status",
+        "version",
+        "providerModel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MarketingEvent": {
+      "title": "MarketingEvent",
+      "description": "Custom tenant marketing event or festival campaign anchor with explicit date verification metadata.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "businessId": { "type": "string" },
+        "title": { "type": "string" },
+        "dateIso": { "type": "string", "description": "YYYY-MM-DD calendar date." },
+        "country": { "type": "string" },
+        "state": { "type": "string" },
+        "language": { "type": "string" },
+        "dateType": { "type": "string", "enum": ["FIXED_DATE", "VARIABLE_LUNAR_REGIONAL"] },
+        "dateSource": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED_FIXED", "YEAR_VERIFIED", "UNVERIFIED_NEEDS_REVIEW"] },
+        "businessRelevance": { "type": "string" },
+        "category": { "type": "string" },
+        "suggestedAngle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "businessId",
+        "title",
+        "dateIso",
+        "country",
+        "state",
+        "language",
+        "dateType",
+        "dateSource",
+        "verificationStatus",
+        "businessRelevance",
+        "category",
+        "suggestedAngle",
+        "createdAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Append-only client activity log record. Explicitly labeled CLIENT_APPEND_ONLY (not server-verified tamper-proof).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "businessId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "trustOrigin": { "type": "string", "enum": ["CLIENT_APPEND_ONLY"] },
+        "action": {
+          "type": "string",
+          "enum": [
+            "WORKSPACE_CREATED",
+            "WORKSPACE_UPDATED",
+            "BRAND_MEMORY_UPDATED",
+            "DRAFT_CREATED",
+            "DRAFT_EDITED",
+            "DRAFT_SUBMITTED",
+            "DRAFT_APPROVED",
+            "DRAFT_CHANGES_REQUESTED",
+            "DRAFT_REOPENED",
+            "EVENT_CREATED"
+          ]
+        },
+        "targetType": { "type": "string", "enum": ["WORKSPACE", "BRAND_MEMORY", "DRAFT", "EVENT"] },
+        "targetId": { "type": "string" },
+        "fromStatus": { "type": "string", "enum": ["DRAFT", "PENDING_APPROVAL", "APPROVED", "CHANGES_REQUESTED"] },
+        "toStatus": { "type": "string", "enum": ["DRAFT", "PENDING_APPROVAL", "APPROVED", "CHANGES_REQUESTED"] },
+        "draftVersion": { "type": "integer" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "businessId",
+        "actorUid",
+        "trustOrigin",
+        "action",
+        "targetType",
+        "targetId",
+        "summary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/BusinessWorkspace" },
+      "description": "Owner-scoped business tenant documents."
+    },
+    "/users/{userId}/businesses/{businessId}/brand/{guidelineId}": {
+      "schema": { "$ref": "#/entities/BrandGuideline" },
+      "description": "Brand Memory document at guidelineId == 'guideline'."
+    },
+    "/users/{userId}/businesses/{businessId}/drafts/{draftId}": {
+      "schema": { "$ref": "#/entities/CampaignDraft" },
+      "description": "Versioned marketing campaign drafts scoped to the active business tenant."
+    },
+    "/users/{userId}/businesses/{businessId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/MarketingEvent" },
+      "description": "Custom tenant marketing and festival calendar events."
+    },
+    "/users/{userId}/businesses/{businessId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable append-only client activity logs (updates and deletes prohibited)."
+    }
+  }
+}

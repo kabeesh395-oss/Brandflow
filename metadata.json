@@ -1,0 +1,6 @@
+{
+  "name": "BrandFlow AI",
+  "description": "Multi-business AI marketing foundation with brand memory, grounded content studio, deterministic poster canvas, festival calendar, and atomic approval workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
