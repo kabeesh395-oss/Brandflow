@@ -13,10 +13,9 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -25,25 +24,24 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private const val AUTH_TAG = "Auth"
-private const val GOOGLE_WEB_CLIENT_ID_RESOURCE = "default_web_client_id"
-
-internal fun firebaseAuthOrNull(): FirebaseAuth? = try {
-    Firebase.auth
-} catch (_: IllegalStateException) {
-    // A clean checkout or guest-only build may intentionally omit google-services.json.
-    null
-}
-
-internal fun Context.googleWebClientIdOrNull(): String? {
-    // The Google Services plugin only generates this resource for configured variants.
-    val id = resources.getIdentifier(GOOGLE_WEB_CLIENT_ID_RESOURCE, "string", packageName)
-    return if (id == 0) null else getString(id).trim().takeIf { it.isNotEmpty() }
-}
+private const val WEB_CLIENT_ID_RESOURCE = "default_web_client_id"
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+internal fun firebaseAuthOrNull(): FirebaseAuth? = try {
+    FirebaseAuth.getInstance(FirebaseApp.getInstance())
+} catch (_: IllegalStateException) {
+    null
+}
+
+internal fun Context.googleWebClientIdOrNull(): String? {
+    val resourceId = resources.getIdentifier(WEB_CLIENT_ID_RESOURCE, "string", packageName)
+    if (resourceId == 0) return null
+    return getString(resourceId).takeIf { it.isNotBlank() }
 }
 
 /**
@@ -112,18 +110,19 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
+    val auth = firebaseAuthOrNull() ?: run {
+        onAuthError("Firebase sign-in is not configured in this build.")
+        return
+    }
     val activity = context.findActivity() ?: run {
         onAuthError("Unable to launch Google Sign-In without an active Activity context.")
         return
     }
-    val clientId = context.googleWebClientIdOrNull() ?: run {
-        onAuthError("Google Sign-In is unavailable in this build. You can continue as a guest.")
-        return
-    }
-    val auth = firebaseAuthOrNull() ?: run {
-        onAuthError("Google Sign-In is unavailable in this build. You can continue as a guest.")
-        return
-    }
+    val clientId = context.googleWebClientIdOrNull()
+        ?: run {
+            onAuthError("Google Sign-In configuration missing: default_web_client_id not found.")
+            return
+        }
 
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
@@ -171,7 +170,7 @@ fun signOutSafely(
             } catch (e: Exception) {
                 Log.w(AUTH_TAG, "Failed to clear credential state cleanly: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                firebaseAuthOrNull()?.signOut()
                 onSignOutComplete()
             }
         }

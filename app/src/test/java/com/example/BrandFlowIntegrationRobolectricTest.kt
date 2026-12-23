@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
 class BrandFlowIntegrationRobolectricTest {
 
     @Test
-    fun `guest workspace restores from app private storage after recreating store`(): Unit = runBlocking {
+    fun `guest workspace restores from app private storage after recreating store`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val guestId = "guest_persistence_test"
         context.getSharedPreferences("brandflow_local_guest", Context.MODE_PRIVATE).edit().clear().commit()
@@ -74,6 +74,7 @@ class BrandFlowIntegrationRobolectricTest {
             restoredStore.observeBrandGuideline(guestId, businessId).first()?.voiceTone
         )
         context.getSharedPreferences("brandflow_local_guest", Context.MODE_PRIVATE).edit().clear().commit()
+        Unit
     }
 
     private val testGuideline = BrandGuideline(
