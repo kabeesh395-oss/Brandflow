@@ -1,0 +1,62 @@
+name: Verify BrandFlow Phase 1
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android debug APK and JVM tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install the configured Android SDK
+        run: sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0'
+      - name: Generate an ephemeral Android debug key
+        run: |
+          if [[ ! -f debug.keystore ]]; then
+            keytool -genkeypair -keystore debug.keystore -storetype PKCS12 \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=BrandFlow CI'
+          fi
+      - name: Build and test
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+      - name: Upload Android test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brandflow-android-test-reports
+          path: app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+
+  firestore:
+    name: Firestore rules in demo emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GCP_PROJECT: demo-brandflow-ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test-only tools
+        run: npm install --no-save --no-package-lock firebase@12.12.1 @firebase/rules-unit-testing@5.0.0 firebase-tools@15.18.0
+      - name: Verify local security rules
+        run: ./node_modules/.bin/firebase emulators:exec --project "$GCP_PROJECT" --only firestore 'node --test firestore.test.js'
