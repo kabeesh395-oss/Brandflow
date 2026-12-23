@@ -60,26 +60,34 @@ import com.example.brandflow.ui.screens.AuthScreen
 import com.example.brandflow.ui.screens.DeterministicPosterScreen
 import com.example.brandflow.ui.screens.FestivalCalendarScreen
 import com.example.brandflow.ui.screens.WorkspacesBrandScreen
-import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import java.util.UUID
 
 @Composable
 fun BrandFlowApp() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseAuth = remember(context) {
+        FirebaseApp.getApps(context)
+            .firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+            ?.let { app -> FirebaseAuth.getInstance(app) }
+    }
+    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
     var guestSessionId by remember { mutableStateOf<String?>(null) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-            if (auth.currentUser != null) {
-                guestSessionId = null
-            }
+    DisposableEffect(firebaseAuth) {
+        val listener = firebaseAuth?.let { auth ->
+            FirebaseAuth.AuthStateListener {
+                currentUser = it.currentUser
+                if (it.currentUser != null) {
+                    guestSessionId = null
+                }
+            }.also(auth::addAuthStateListener)
         }
-        Firebase.auth.addAuthStateListener(listener)
         onDispose {
-            Firebase.auth.removeAuthStateListener(listener)
+            if (listener != null) {
+                firebaseAuth?.removeAuthStateListener(listener)
+            }
         }
     }
 
@@ -92,7 +100,7 @@ fun BrandFlowApp() {
         val activeGuestId = guestSessionId
         when {
             user != null -> {
-                // Key by uid so signing out or switching Google accounts disposes all previous listeners & ViewModels.
+                // Key by uid so signing out or switching Google accounts disposes previous listeners and ViewModels.
                 key(user.uid) {
                     AuthenticatedStudioShell(
                         ownerUid = user.uid,
@@ -104,7 +112,7 @@ fun BrandFlowApp() {
             }
 
             activeGuestId != null -> {
-                // Temporary in-memory guest session — zero Firebase Auth or Firestore calls.
+                // Temporary in-memory guest session — no Firebase Auth or Firestore calls.
                 key(activeGuestId) {
                     AuthenticatedStudioShell(
                         ownerUid = activeGuestId,
@@ -117,9 +125,10 @@ fun BrandFlowApp() {
 
             else -> {
                 AuthScreen(
+                    googleSignInEnabled = firebaseAuth != null,
                     onAuthSuccess = {
                         guestSessionId = null
-                        currentUser = Firebase.auth.currentUser
+                        currentUser = firebaseAuth?.currentUser
                     },
                     onContinueAsGuest = {
                         guestSessionId = "guest_${UUID.randomUUID().toString().replace("-", "").take(10)}"
