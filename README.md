@@ -55,15 +55,25 @@ This repository delivers **Phase 1 (Foundation & Architecture Setup)**: a clean,
 
 ## Local Build & Verification Commands
 
+Use JDK 21, Android SDK Platform 36.1, Build Tools 36.0.0 and Node.js 22. A fresh checkout has no private signing files. For local debug-only verification, create the ignored debug keystore if one is not already present:
+
 ```bash
-# 1. Compile debug APK
-./gradlew :app:assembleDebug
+if [[ ! -f debug.keystore ]]; then
+  keytool -genkeypair -keystore debug.keystore -storetype PKCS12 \
+    -storepass android -keypass android -alias androiddebugkey \
+    -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=BrandFlow local debug'
+fi
+./gradlew :app:assembleDebug :app:testDebugUnitTest
+```
 
-# 2. Run JVM unit tests + Robolectric integration & Compose UI tests
-./gradlew :app:testDebugUnitTest
+An ephemeral key is for compilation and local tests only. It will not match the fingerprint registered for production Google Sign-In. Keep the existing AI Studio signing and Firebase configuration for authenticated device QA.
 
-# 3. Run Firestore security rules tests against the local emulator
-FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
+Run the Firestore rules suite in an isolated demo project. This command does not deploy rules or access a live database:
+
+```bash
+npm install --no-save --no-package-lock firebase@12.12.1 @firebase/rules-unit-testing@5.0.0 firebase-tools@15.18.0
+GCP_PROJECT=demo-brandflow-ci ./node_modules/.bin/firebase emulators:exec \
+  --project demo-brandflow-ci --only firestore 'node --test firestore.test.js'
 ```
 
 ---

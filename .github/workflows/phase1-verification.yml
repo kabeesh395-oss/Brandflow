@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   android:
-    name: Android debug APK and JVM tests
+    name: Android verification builds and JVM tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -30,8 +30,29 @@ jobs:
               -storepass android -keypass android -alias androiddebugkey \
               -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=BrandFlow CI'
           fi
-      - name: Build and test
-        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+      - name: Build Android debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Build Android release variant with a throwaway key
+        run: |
+          export KEYSTORE_PATH="$RUNNER_TEMP/brandflow-verification.p12"
+          export STORE_PASSWORD="$(openssl rand -hex 16)"
+          export KEY_PASSWORD="$STORE_PASSWORD"
+          keytool -genkeypair -keystore "$KEYSTORE_PATH" -storetype PKCS12 \
+            -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD -alias upload \
+            -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=BrandFlow CI Verification'
+          ./gradlew --no-daemon :app:assembleRelease
+      - name: Run Android JVM and Robolectric tests
+        run: |
+          set -o pipefail
+          log="$(mktemp)"
+          if ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          if ! grep -q 'Received status code 429' "$log"; then
+            exit 1
+          fi
+          sleep 20
+          ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
