@@ -220,10 +220,10 @@ class BrandFlowRepository(
             require(cleanIndustry.length in 2..60) { "Industry must be 2–60 characters." }
             require(cleanRegion.length in 2..60) { "Region must be 2–60 characters." }
 
-            val businessId = "biz_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            val businessId = workspaceIdentityId(cleanName, cleanIndustry, cleanRegion)
             val bizRef = businessDoc(uid, businessId)
             val guidelineRef = brandDoc(uid, businessId)
-            val logRef = auditLogsCol(uid, businessId).document(newAuditId())
+            val logRef = auditLogsCol(uid, businessId).document("log_workspace_created")
             path = bizRef.path
 
             val bizPayload = mapOf(
@@ -235,8 +235,12 @@ class BrandFlowRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            // Create parent business first so subcollection parentBusinessExists() rule passes
-            bizRef.set(bizPayload).await()
+            // Child creation rules require an already committed parent. Read before create
+            // so concurrent submissions converge without overwriting that parent.
+            db.runTransaction { transaction ->
+                if (!transaction.get(bizRef).exists()) transaction.set(bizRef, bizPayload)
+                Unit
+            }.await()
 
             val defaultBrandPayload = mapOf(
                 "ownerUid" to uid,
@@ -258,9 +262,14 @@ class BrandFlowRepository(
                 targetId = businessId,
                 summary = "Created owner-scoped workspace \"$cleanName\" (${automationMode.displayName})."
             )
-            db.runBatch { batch ->
-                batch.set(guidelineRef, defaultBrandPayload)
-                batch.set(logRef, auditPayload)
+            // A retry after an interrupted setup repairs missing children only. Reads must
+            // precede writes in a Firestore transaction; preserve any edited Brand Memory.
+            db.runTransaction { transaction ->
+                val missingGuideline = !transaction.get(guidelineRef).exists()
+                val missingAudit = !transaction.get(logRef).exists()
+                if (missingGuideline) transaction.set(guidelineRef, defaultBrandPayload)
+                if (missingAudit) transaction.set(logRef, auditPayload)
+                Unit
             }.await()
 
             Result.success(businessId)
