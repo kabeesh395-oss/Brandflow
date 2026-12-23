@@ -32,6 +32,7 @@ import com.example.brandflow.domain.poster.PosterAspectRatio
 import com.example.brandflow.domain.poster.PosterSpec
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -128,6 +129,8 @@ class BrandFlowViewModel(
 
     // In-flight AI lock to prevent concurrent duplicate requests
     private var activeAiRequestInFlight = false
+    private var activeAiRequestJob: Job? = null
+    private var activeAiRequestId: String? = null
 
     val businessesState: StateFlow<StreamState<List<BusinessWorkspace>>> =
         repository.observeBusinesses(ownerUid)
@@ -237,6 +240,12 @@ class BrandFlowViewModel(
 
     fun selectBusiness(businessId: String?) {
         if (_activeBusinessId.value == businessId && _localLogoAsset.value?.businessId == businessId) return
+        // An in-flight response belongs to the workspace that started it. Cancel it before
+        // changing tenant so stale results can never be saved into another business.
+        activeAiRequestJob?.cancel()
+        activeAiRequestJob = null
+        activeAiRequestInFlight = false
+        activeAiRequestId = null
         _activeBusinessId.value = businessId
         _aiStudioState.value = AiStudioState.Idle
         _selectedPosterDraftId.value = null
@@ -418,14 +427,18 @@ class BrandFlowViewModel(
         )
 
         activeAiRequestInFlight = true
+        activeAiRequestId = requestId
         clearBanners()
         _aiStudioState.value = AiStudioState.Generating("Preparing grounded brief...")
 
-        viewModelScope.launch {
+        activeAiRequestJob = viewModelScope.launch {
             try {
                 val result = aiProvider.generateCampaignDraft(brief) { status ->
-                    _aiStudioState.value = AiStudioState.Generating(status)
+                    if (activeAiRequestId == requestId) {
+                        _aiStudioState.value = AiStudioState.Generating(status)
+                    }
                 }
+                if (activeAiRequestId != requestId) return@launch
                 when (result) {
                     is AiResult.Success -> {
                         _aiStudioState.value = AiStudioState.Generated(
@@ -445,8 +458,20 @@ class BrandFlowViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: Exception) {
+                if (activeAiRequestId == requestId) {
+                    _aiStudioState.value = AiStudioState.Failed(
+                        message = e.message?.takeIf { it.isNotBlank() }
+                            ?: "Couldn't reach the AI service. Check your connection and try again.",
+                        retryable = true
+                    )
+                }
             } finally {
-                activeAiRequestInFlight = false
+                if (activeAiRequestId == requestId) {
+                    activeAiRequestInFlight = false
+                    activeAiRequestJob = null
+                    activeAiRequestId = null
+                }
             }
         }
     }
