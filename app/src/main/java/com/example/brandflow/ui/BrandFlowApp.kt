@@ -53,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.brandflow.data.auth.firebaseAuthOrNull
+import com.example.brandflow.data.auth.googleWebClientIdOrNull
 import com.example.brandflow.data.auth.signOutSafely
 import com.example.brandflow.ui.screens.AiContentStudioScreen
 import com.example.brandflow.ui.screens.ApprovalsAuditScreen
@@ -60,26 +62,36 @@ import com.example.brandflow.ui.screens.AuthScreen
 import com.example.brandflow.ui.screens.DeterministicPosterScreen
 import com.example.brandflow.ui.screens.FestivalCalendarScreen
 import com.example.brandflow.ui.screens.WorkspacesBrandScreen
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import java.util.UUID
 
 @Composable
 fun BrandFlowApp() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val auth = remember { firebaseAuthOrNull() }
+    BrandFlowApp(firebaseAuth = auth)
+}
+
+@Composable
+internal fun BrandFlowApp(firebaseAuth: FirebaseAuth?) {
+    val context = LocalContext.current
+    val googleSignInAvailable = remember(context, firebaseAuth) {
+        firebaseAuth != null && context.googleWebClientIdOrNull() != null
+    }
+    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
     var guestSessionId by remember { mutableStateOf<String?>(null) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-            if (auth.currentUser != null) {
-                guestSessionId = null
+    if (firebaseAuth != null) {
+        DisposableEffect(firebaseAuth) {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+                if (auth.currentUser != null) {
+                    guestSessionId = null
+                }
             }
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose {
-            Firebase.auth.removeAuthStateListener(listener)
+            firebaseAuth.addAuthStateListener(listener)
+            onDispose {
+                firebaseAuth.removeAuthStateListener(listener)
+            }
         }
     }
 
@@ -119,8 +131,9 @@ fun BrandFlowApp() {
                 AuthScreen(
                     onAuthSuccess = {
                         guestSessionId = null
-                        currentUser = Firebase.auth.currentUser
+                        currentUser = firebaseAuth?.currentUser
                     },
+                    googleSignInAvailable = googleSignInAvailable,
                     onContinueAsGuest = {
                         guestSessionId = "guest_${UUID.randomUUID().toString().replace("-", "").take(10)}"
                     }

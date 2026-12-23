@@ -9,12 +9,12 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -25,6 +25,20 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private const val AUTH_TAG = "Auth"
+private const val GOOGLE_WEB_CLIENT_ID_RESOURCE = "default_web_client_id"
+
+internal fun firebaseAuthOrNull(): FirebaseAuth? = try {
+    Firebase.auth
+} catch (_: IllegalStateException) {
+    // A clean checkout or guest-only build may intentionally omit google-services.json.
+    null
+}
+
+internal fun Context.googleWebClientIdOrNull(): String? {
+    // The Google Services plugin only generates this resource for configured variants.
+    val id = resources.getIdentifier(GOOGLE_WEB_CLIENT_ID_RESOURCE, "string", packageName)
+    return if (id == 0) null else getString(id).trim().takeIf { it.isNotEmpty() }
+}
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -42,7 +56,11 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val auth = firebaseAuthOrNull() ?: run {
+        onUnauthenticated()
+        return
+    }
+    if (auth.currentUser != null) {
         onAuthSuccess()
         return
     }
@@ -50,9 +68,7 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = context.googleWebClientIdOrNull() ?: run {
         onUnauthenticated()
         return
     }
@@ -70,7 +86,7 @@ fun attemptAutoSignIn(
             val credential = credentialManager.getCredential(activity, request).credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                Firebase.auth.signInWithCredential(
+                auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(idToken, null)
                 ).await()
                 onAuthSuccess()
@@ -100,10 +116,12 @@ fun onGoogleSignInClicked(
         onAuthError("Unable to launch Google Sign-In without an active Activity context.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found.")
+    val clientId = context.googleWebClientIdOrNull() ?: run {
+        onAuthError("Google Sign-In is unavailable in this build. You can continue as a guest.")
+        return
+    }
+    val auth = firebaseAuthOrNull() ?: run {
+        onAuthError("Google Sign-In is unavailable in this build. You can continue as a guest.")
         return
     }
 
@@ -117,7 +135,7 @@ fun onGoogleSignInClicked(
             val credential = credentialManager.getCredential(activity, request).credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                Firebase.auth.signInWithCredential(
+                auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(idToken, null)
                 ).await()
                 onAuthSuccess()

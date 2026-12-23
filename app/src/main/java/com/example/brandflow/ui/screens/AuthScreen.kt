@@ -68,7 +68,8 @@ fun AuthScreen(
     modifier: Modifier = Modifier,
     onContinueAsGuest: () -> Unit = {},
     enableAutoSignIn: Boolean = true,
-    introDurationMs: Long = 1400L
+    introDurationMs: Long = 1400L,
+    googleSignInAvailable: Boolean = true
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -78,8 +79,8 @@ fun AuthScreen(
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(enableAutoSignIn) {
-        if (enableAutoSignIn) {
+    LaunchedEffect(enableAutoSignIn, googleSignInAvailable) {
+        if (enableAutoSignIn && googleSignInAvailable) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -120,6 +121,7 @@ fun AuthScreen(
                 CleanLoginStage(
                     isSigningIn = isSigningIn,
                     authError = authError,
+                    googleSignInAvailable = googleSignInAvailable,
                     onGoogleSignInClick = {
                         authError = null
                         isSigningIn = true
@@ -206,6 +208,7 @@ private fun BrandIntroStage(
 private fun CleanLoginStage(
     isSigningIn: Boolean,
     authError: String?,
+    googleSignInAvailable: Boolean,
     onGoogleSignInClick: () -> Unit,
     onContinueAsGuestClick: () -> Unit
 ) {
@@ -250,7 +253,12 @@ private fun CleanLoginStage(
 
             Spacer(modifier = Modifier.weight(1.35f))
 
-            if (authError != null) {
+            val authNotice = authError ?: if (!googleSignInAvailable) {
+                "Google Sign-In is unavailable in this build. You can continue as a guest."
+            } else {
+                null
+            }
+            if (authNotice != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     shape = MaterialTheme.shapes.medium,
@@ -259,7 +267,7 @@ private fun CleanLoginStage(
                         .padding(bottom = 14.dp)
                 ) {
                     Text(
-                        text = authError,
+                        text = authNotice,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(14.dp)
@@ -270,7 +278,7 @@ private fun CleanLoginStage(
             // Clean Sign in with Google button anchored at the bottom
             Button(
                 onClick = onGoogleSignInClick,
-                enabled = !isSigningIn,
+                enabled = googleSignInAvailable && !isSigningIn,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)

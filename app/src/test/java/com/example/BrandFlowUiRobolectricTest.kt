@@ -1,6 +1,7 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +16,7 @@ import com.example.brandflow.domain.model.BusinessWorkspace
 import com.example.brandflow.domain.model.CampaignDraft
 import com.example.brandflow.domain.model.CampaignPlatform
 import com.example.brandflow.domain.model.DraftStatus
+import com.example.brandflow.ui.BrandFlowApp
 import com.example.brandflow.ui.StreamState
 import com.example.brandflow.ui.screens.ApprovalsAuditScreen
 import com.example.brandflow.ui.screens.FestivalCalendarScreen
@@ -146,6 +148,23 @@ class BrandFlowUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("CLIENT_APPEND_ONLY").assertExists()
         composeRule.onNodeWithText("Submitted draft v3 for review").assertExists()
+    }
+
+    @Test
+    fun `app explains unavailable Google sign in and still opens the guest workspace without Firebase`() {
+        composeRule.setContent {
+            BrandFlowTheme {
+                BrandFlowApp(firebaseAuth = null)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(2_000L)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Google Sign-In is unavailable in this build. You can continue as a guest.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").assertIsNotEnabled()
+        composeRule.onNodeWithTag("continue_as_guest_button").performClick()
+        composeRule.onNodeWithText("GUEST SESSION • TEMPORARY").assertIsDisplayed()
     }
 
     @Test
