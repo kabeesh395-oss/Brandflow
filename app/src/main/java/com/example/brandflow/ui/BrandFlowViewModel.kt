@@ -9,6 +9,7 @@ import com.example.brandflow.data.repository.BrandFlowRepository
 import com.example.brandflow.data.repository.BrandFlowStore
 import com.example.brandflow.data.repository.DraftContentEditInput
 import com.example.brandflow.data.repository.GuestBrandFlowStore
+import com.example.brandflow.data.repository.workspaceIdentityId
 import com.example.brandflow.data.storage.LocalBrandAssetStore
 import com.example.brandflow.domain.ai.AiCampaignBrief
 import com.example.brandflow.domain.ai.AiContentProvider
@@ -285,11 +286,19 @@ class BrandFlowViewModel(
         viewModelScope.launch {
             _isSavingMutation.value = true
             clearBanners()
-            val result = repository.createBusiness(name, industry, region, automationMode)
+            val identity = workspaceIdentityId(name, industry, region)
+            // A previously loaded workspace from older builds may still have a random ID.
+            // Reopen it without writing; do not rename or migrate existing workspace records.
+            val legacyWorkspace = (businessesState.value as? StreamState.Success)?.data.orEmpty()
+                .firstOrNull {
+                    it.id != identity && workspaceIdentityId(it.name, it.industry, it.region) == identity
+                }
+            val result = legacyWorkspace?.let { Result.success(it.id) }
+                ?: repository.createBusiness(name, industry, region, automationMode)
             _isSavingMutation.value = false
             result.onSuccess { newId ->
                 selectBusiness(newId)
-                _bannerMessage.value = "Created isolated workspace \"${name.trim()}\"."
+                _bannerMessage.value = "Opened isolated workspace \"${name.trim()}\"."
             }.onFailure { err ->
                 _errorBanner.value = err.message ?: "Failed to create workspace."
             }

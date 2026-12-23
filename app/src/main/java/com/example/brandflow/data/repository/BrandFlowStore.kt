@@ -165,7 +165,7 @@ class GuestBrandFlowStore(
         require(cleanRegion.length in 2..60) { "Region must be 2–60 characters." }
 
         val now = Timestamp.now()
-        val businessId = "guest_biz_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+        val businessId = workspaceIdentityId(cleanName, cleanIndustry, cleanRegion)
         val workspace = BusinessWorkspace(
             id = businessId,
             ownerUid = guestSessionId,
@@ -191,6 +191,7 @@ class GuestBrandFlowStore(
         )
 
         mutex.withLock {
+            if (businessesFlow.value.any { it.id == businessId }) return@withLock businessId
             businessesFlow.value = listOf(workspace) + businessesFlow.value
             guidelinesFlow.value = guidelinesFlow.value + (businessId to defaultGuideline)
             appendAuditLocked(
@@ -200,8 +201,8 @@ class GuestBrandFlowStore(
                 targetId = businessId,
                 summary = "Created device-local workspace \"$cleanName\" (${automationMode.displayName})."
             )
+            businessId
         }
-        businessId
     }
 
     override suspend fun updateAutomationMode(

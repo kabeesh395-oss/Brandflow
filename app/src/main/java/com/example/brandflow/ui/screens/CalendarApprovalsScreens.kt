@@ -833,7 +833,7 @@ private fun CreateCustomEventDialog(
     )
 }
 
-private fun String.isValidIsoCalendarDate(): Boolean {
+internal fun String.isValidIsoCalendarDate(): Boolean {
     val value = trim()
     if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(value)) return false
     val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }

@@ -61,6 +61,13 @@ class BrandFlowIntegrationRobolectricTest {
         ).getOrThrow()
 
         val restoredStore = GuestBrandFlowStore(guestId, context)
+        val repeatedId = restoredStore.createBusiness(
+            name = "kovai craft roasters",
+            industry = "specialty coffee",
+            region = "in-tn",
+            automationMode = AutomationMode.MANUAL
+        ).getOrThrow()
+        assertEquals(businessId, repeatedId)
         assertEquals("Kovai Craft Roasters", restoredStore.observeBusinesses(guestId).first().single().name)
         assertEquals(
             "Warm and local",

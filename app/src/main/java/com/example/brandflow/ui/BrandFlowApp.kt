@@ -53,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.brandflow.data.auth.firebaseAuthOrNull
+import com.example.brandflow.data.auth.googleWebClientIdOrNull
 import com.example.brandflow.data.auth.signOutSafely
 import com.example.brandflow.ui.screens.AiContentStudioScreen
 import com.example.brandflow.ui.screens.ApprovalsAuditScreen
@@ -60,16 +62,19 @@ import com.example.brandflow.ui.screens.AuthScreen
 import com.example.brandflow.ui.screens.DeterministicPosterScreen
 import com.example.brandflow.ui.screens.FestivalCalendarScreen
 import com.example.brandflow.ui.screens.WorkspacesBrandScreen
-import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 
 @Composable
 fun BrandFlowApp() {
+    val auth = remember { firebaseAuthOrNull() }
+    BrandFlowApp(firebaseAuth = auth)
+}
+
+@Composable
+internal fun BrandFlowApp(firebaseAuth: FirebaseAuth?) {
     val context = LocalContext.current
-    val firebaseAuth = remember(context) {
-        FirebaseApp.getApps(context)
-            .firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
-            ?.let { app -> FirebaseAuth.getInstance(app) }
+    val googleSignInAvailable = remember(context, firebaseAuth) {
+        firebaseAuth != null && context.googleWebClientIdOrNull() != null
     }
     var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
     var guestSessionId by remember { mutableStateOf<String?>(null) }
@@ -111,7 +116,7 @@ fun BrandFlowApp() {
             }
 
             activeGuestId != null -> {
-                // Temporary in-memory guest session — no Firebase Auth or Firestore calls.
+                // Device-local guest workspace — no Firebase Auth or Firestore calls.
                 key(activeGuestId) {
                     AuthenticatedStudioShell(
                         ownerUid = activeGuestId,
@@ -124,7 +129,7 @@ fun BrandFlowApp() {
 
             else -> {
                 AuthScreen(
-                    googleSignInEnabled = firebaseAuth != null,
+                    googleSignInEnabled = googleSignInAvailable,
                     onAuthSuccess = {
                         guestSessionId = null
                         currentUser = firebaseAuth?.currentUser
@@ -213,7 +218,7 @@ fun AuthenticatedStudioShell(
                                     )
                                     Text(
                                         text = when {
-                            isGuestSession -> "LOCAL WORKSPACE • THIS DEVICE"
+                                            isGuestSession -> "LOCAL WORKSPACE • THIS DEVICE"
                                             userEmail.isNotBlank() -> "OWNER • $userEmail"
                                             else -> "OWNER-SCOPED BRAND SYSTEM"
                                         },

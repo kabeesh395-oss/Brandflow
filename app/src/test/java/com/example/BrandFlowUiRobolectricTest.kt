@@ -15,6 +15,7 @@ import com.example.brandflow.domain.model.BusinessWorkspace
 import com.example.brandflow.domain.model.CampaignDraft
 import com.example.brandflow.domain.model.CampaignPlatform
 import com.example.brandflow.domain.model.DraftStatus
+import com.example.brandflow.ui.BrandFlowApp
 import com.example.brandflow.ui.StreamState
 import com.example.brandflow.ui.screens.ApprovalsAuditScreen
 import com.example.brandflow.ui.screens.FestivalCalendarScreen
@@ -196,4 +197,22 @@ class BrandFlowUiRobolectricTest {
         composeRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()
         composeRule.onNodeWithTag("continue_as_guest_button").assertIsDisplayed()
     }
+
+    @Test
+    fun `app explains unavailable Google sign in and still opens the guest workspace without Firebase`() {
+        composeRule.setContent {
+            BrandFlowTheme {
+                BrandFlowApp(firebaseAuth = null)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(2_000L)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Firebase sign-in is not configured in this build. Continue as guest to try local workflows.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("continue_as_guest_button").performClick()
+        composeRule.onNodeWithText("LOCAL WORKSPACE • THIS DEVICE").assertIsDisplayed()
+    }
+
 }
