@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
 class BrandFlowIntegrationRobolectricTest {
 
     @Test
-    fun `guest workspace restores from app private storage after recreating store`() = runBlocking {
+    fun `guest workspace restores from app private storage after recreating store`(): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val guestId = "guest_persistence_test"
         context.getSharedPreferences("brandflow_local_guest", Context.MODE_PRIVATE).edit().clear().commit()
@@ -61,6 +61,13 @@ class BrandFlowIntegrationRobolectricTest {
         ).getOrThrow()
 
         val restoredStore = GuestBrandFlowStore(guestId, context)
+        val repeatedId = restoredStore.createBusiness(
+            name = "kovai craft roasters",
+            industry = "specialty coffee",
+            region = "in-tn",
+            automationMode = AutomationMode.MANUAL
+        ).getOrThrow()
+        assertEquals(businessId, repeatedId)
         assertEquals("Kovai Craft Roasters", restoredStore.observeBusinesses(guestId).first().single().name)
         assertEquals(
             "Warm and local",
