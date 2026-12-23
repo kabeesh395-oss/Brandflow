@@ -67,6 +67,7 @@ class BrandFlowIntegrationRobolectricTest {
             restoredStore.observeBrandGuideline(guestId, businessId).first()?.voiceTone
         )
         context.getSharedPreferences("brandflow_local_guest", Context.MODE_PRIVATE).edit().clear().commit()
+        Unit
     }
 
     private val testGuideline = BrandGuideline(
