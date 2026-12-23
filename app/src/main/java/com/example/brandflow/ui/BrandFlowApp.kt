@@ -62,7 +62,6 @@ import com.example.brandflow.ui.screens.FestivalCalendarScreen
 import com.example.brandflow.ui.screens.WorkspacesBrandScreen
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
-import java.util.UUID
 
 @Composable
 fun BrandFlowApp() {
@@ -131,7 +130,7 @@ fun BrandFlowApp() {
                         currentUser = firebaseAuth?.currentUser
                     },
                     onContinueAsGuest = {
-                        guestSessionId = "guest_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+                        guestSessionId = "guest_local_device"
                     }
                 )
             }
@@ -214,7 +213,7 @@ fun AuthenticatedStudioShell(
                                     )
                                     Text(
                                         text = when {
-                                            isGuestSession -> "GUEST SESSION • TEMPORARY"
+                            isGuestSession -> "LOCAL WORKSPACE • THIS DEVICE"
                                             userEmail.isNotBlank() -> "OWNER • $userEmail"
                                             else -> "OWNER-SCOPED BRAND SYSTEM"
                                         },
