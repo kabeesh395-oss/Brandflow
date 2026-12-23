@@ -653,7 +653,7 @@ class BrandFlowViewModel(
         fun createGuest(context: Context, guestSessionId: String): BrandFlowViewModel {
             return BrandFlowViewModel(
                 ownerUid = guestSessionId,
-                repository = GuestBrandFlowStore(guestSessionId),
+                repository = GuestBrandFlowStore(guestSessionId, context.applicationContext),
                 aiProvider = FirebaseAiContentProvider(),
                 localAssetStore = LocalBrandAssetStore(context),
                 isGuestSession = true

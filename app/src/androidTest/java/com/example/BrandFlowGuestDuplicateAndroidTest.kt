@@ -32,7 +32,9 @@ class BrandFlowGuestDuplicateAndroidTest {
 
         composeRule.onNodeWithTag("sign_out_button").performClick()
         enterGuest()
-        workspaceChips().assertCountEquals(0)
+        workspaceChips().assertCountEquals(2)
+        createWorkspace("Synthetic Coffee")
+        workspaceChips().assertCountEquals(2)
     }
 
     private fun enterGuest() {

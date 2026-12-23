@@ -212,7 +212,7 @@ class BrandFlowUiRobolectricTest {
             .assertIsDisplayed()
         composeRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()
         composeRule.onNodeWithTag("continue_as_guest_button").performClick()
-        composeRule.onNodeWithText("GUEST SESSION • TEMPORARY").assertIsDisplayed()
+        composeRule.onNodeWithText("LOCAL WORKSPACE • THIS DEVICE").assertIsDisplayed()
     }
 
 }

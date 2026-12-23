@@ -309,7 +309,7 @@ private fun CleanLoginStage(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Secondary outlined button for entering a temporary guest session
+            // Secondary outlined button for entering the device-local workspace.
             OutlinedButton(
                 onClick = onContinueAsGuestClick,
                 enabled = !isSigningIn,

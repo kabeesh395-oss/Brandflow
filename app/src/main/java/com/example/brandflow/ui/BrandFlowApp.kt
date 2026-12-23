@@ -63,7 +63,6 @@ import com.example.brandflow.ui.screens.DeterministicPosterScreen
 import com.example.brandflow.ui.screens.FestivalCalendarScreen
 import com.example.brandflow.ui.screens.WorkspacesBrandScreen
 import com.google.firebase.auth.FirebaseAuth
-import java.util.UUID
 
 @Composable
 fun BrandFlowApp() {
@@ -117,7 +116,7 @@ internal fun BrandFlowApp(firebaseAuth: FirebaseAuth?) {
             }
 
             activeGuestId != null -> {
-                // Temporary in-memory guest session — no Firebase Auth or Firestore calls.
+                // Device-local guest workspace — no Firebase Auth or Firestore calls.
                 key(activeGuestId) {
                     AuthenticatedStudioShell(
                         ownerUid = activeGuestId,
@@ -136,7 +135,7 @@ internal fun BrandFlowApp(firebaseAuth: FirebaseAuth?) {
                         currentUser = firebaseAuth?.currentUser
                     },
                     onContinueAsGuest = {
-                        guestSessionId = "guest_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+                        guestSessionId = "guest_local_device"
                     }
                 )
             }
@@ -219,7 +218,7 @@ fun AuthenticatedStudioShell(
                                     )
                                     Text(
                                         text = when {
-                                            isGuestSession -> "GUEST SESSION • TEMPORARY"
+                                            isGuestSession -> "LOCAL WORKSPACE • THIS DEVICE"
                                             userEmail.isNotBlank() -> "OWNER • $userEmail"
                                             else -> "OWNER-SCOPED BRAND SYSTEM"
                                         },

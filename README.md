@@ -21,7 +21,7 @@ This repository delivers **Phase 1 (Foundation & Architecture Setup)**: a clean,
 ## Phase 1 Capabilities vs. Honest Boundaries
 
 ### Implemented & Interactive in Phase 1
-1. **Business Workspaces** — Owner-scoped multi-business workspaces (`users/{uid}/businesses/{businessId}`) with Google Sign-In via Jetpack Credential Manager and strict listener teardown on account/workspace switch.
+1. **Business Workspaces** — Owner-scoped multi-business workspaces (`users/{uid}/businesses/{businessId}`) with Google Sign-In via Jetpack Credential Manager and strict listener teardown on account/workspace switch. When Firebase config is absent, a device-local guest workspace can still be used; its business, brand, drafts, events, and activity log persist in app-private storage and do not sync to cloud.
 2. **Brand Memory & Durable Local Logo** — Tagline, voice/tone, target audience, brand colors, verified contact line, banned phrases, and durable app-private logo storage (`Context.filesDir/brand_assets/{businessId}/`) via Android's zero-permission Photo Picker.
 3. **AI Content Studio** — Provider-independent `AiContentProvider` backed by Firebase AI Logic (`gemini-4-hydrogen` primary + single bounded fallback to `gemini-3.5-flash-lite`), pre-persistence field validation, `clientRequestId` deduplication, and `BrandClaimGuard` blocking invented prices, discounts, phone numbers, emails, URLs, and banned phrases.
 4. **Deterministic Poster Canvas** — Pure Android Canvas renderer (`1:1` 1080×1080 and `4:5` 1080×1350) across 3 templates (`Editorial Frame`, `Bold Promo Split`, `Festival Ribbon`) with temporary PNG share exports to `cacheDir/poster_exports/` via `FileProvider`.

@@ -251,7 +251,7 @@ class BrandFlowDomainUnitTest {
     }
 
     // -------------------------------------------------------------------------
-    // 5. Temporary Guest Session Store (In-Memory, Zero Firestore Calls)
+    // 5. Guest Store (Zero Firestore Calls; persistence tested separately with Robolectric)
     // -------------------------------------------------------------------------
 
     @Test

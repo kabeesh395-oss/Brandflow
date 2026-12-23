@@ -1,5 +1,6 @@
 package com.example.brandflow.data.repository
 
+import android.content.Context
 import com.example.brandflow.domain.approval.ApprovalStateMachine
 import com.example.brandflow.domain.approval.ConcurrencyValidationResult
 import com.example.brandflow.domain.approval.StaleDraftVersionException
@@ -20,6 +21,9 @@ import com.example.brandflow.domain.model.FestivalVerificationStatus
 import com.example.brandflow.domain.model.MarketingEvent
 import com.example.brandflow.domain.model.PosterTemplateId
 import com.google.firebase.Timestamp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Date
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -29,7 +33,7 @@ import java.util.UUID
 
 /**
  * Shared storage contract implemented by both [BrandFlowRepository] (Google-authenticated
- * owner-scoped Firestore) and [GuestBrandFlowStore] (temporary in-memory guest session).
+ * owner-scoped Firestore) and [GuestBrandFlowStore] (persistent device-local guest workspace).
  */
 interface BrandFlowStore {
     fun observeBusinesses(ownerUid: String): Flow<List<BusinessWorkspace>>
@@ -107,16 +111,17 @@ interface BrandFlowStore {
 }
 
 /**
- * Temporary in-memory store for Guest Sessions.
+ * Device-local store for Guest Sessions.
  *
  * Security & honesty guarantees:
  * - Performs ZERO Firebase Auth anonymous sign-ins and ZERO Firestore reads/writes.
  * - Enforces the exact same ApprovalStateMachine, universal optimistic version checks,
  *   validation rules, and CLIENT_APPEND_ONLY activity log semantics as cloud mode.
- * - All guest data lives strictly in memory for the current session and is cleared on exit.
+ * - Guest data stays in app-private storage and never syncs to Firebase or another device.
  */
 class GuestBrandFlowStore(
-    private val guestSessionId: String
+    private val guestSessionId: String,
+    private val context: Context? = null
 ) : BrandFlowStore {
 
     private val mutex = Mutex()
@@ -126,6 +131,10 @@ class GuestBrandFlowStore(
     private val draftsFlow = MutableStateFlow<Map<String, List<CampaignDraft>>>(emptyMap())
     private val eventsFlow = MutableStateFlow<Map<String, List<MarketingEvent>>>(emptyMap())
     private val auditLogsFlow = MutableStateFlow<Map<String, List<AuditLogEntry>>>(emptyMap())
+
+    init {
+        restoreLocalData()
+    }
 
     override fun observeBusinesses(ownerUid: String): Flow<List<BusinessWorkspace>> =
         businessesFlow
@@ -182,7 +191,6 @@ class GuestBrandFlowStore(
         )
 
         mutex.withLock {
-            // Replays use the same workspace and must not reset its guideline or append an audit record.
             if (businessesFlow.value.any { it.id == businessId }) return@withLock businessId
             businessesFlow.value = listOf(workspace) + businessesFlow.value
             guidelinesFlow.value = guidelinesFlow.value + (businessId to defaultGuideline)
@@ -191,7 +199,7 @@ class GuestBrandFlowStore(
                 action = AuditAction.WORKSPACE_CREATED,
                 targetType = AuditTargetType.WORKSPACE,
                 targetId = businessId,
-                summary = "Created temporary guest workspace \"$cleanName\" (${automationMode.displayName})."
+                summary = "Created device-local workspace \"$cleanName\" (${automationMode.displayName})."
             )
             businessId
         }
@@ -532,6 +540,168 @@ class GuestBrandFlowStore(
         )
         val existing = auditLogsFlow.value[businessId].orEmpty()
         auditLogsFlow.value = auditLogsFlow.value + (businessId to (listOf(entry) + existing).take(50))
+        persistLocalData()
+    }
+
+    private fun persistLocalData() {
+        runCatching {
+            val root = JSONObject()
+            root.put("businesses", JSONArray().apply {
+                businessesFlow.value.forEach { business ->
+                    put(JSONObject().apply {
+                        put("id", business.id); put("name", business.name); put("industry", business.industry)
+                        put("region", business.region); put("automationMode", business.automationMode)
+                        put("createdAt", business.createdAt?.toDate()?.time ?: JSONObject.NULL)
+                        put("updatedAt", business.updatedAt?.toDate()?.time ?: JSONObject.NULL)
+                    })
+                }
+            })
+            root.put("guidelines", JSONArray().apply {
+                guidelinesFlow.value.values.forEach { guideline ->
+                    put(JSONObject().apply {
+                        put("businessId", guideline.businessId); put("tagline", guideline.tagline)
+                        put("voiceTone", guideline.voiceTone); put("targetAudience", guideline.targetAudience)
+                        put("primaryColorHex", guideline.primaryColorHex); put("accentColorHex", guideline.accentColorHex)
+                        put("contactLine", guideline.contactLine); put("bannedPhrases", JSONArray(guideline.bannedPhrases))
+                        put("updatedAt", guideline.updatedAt?.toDate()?.time ?: JSONObject.NULL)
+                    })
+                }
+            })
+            root.put("drafts", JSONObject().apply {
+                draftsFlow.value.forEach { (businessId, drafts) ->
+                    put(businessId, JSONArray().apply { drafts.forEach { draft ->
+                        put(JSONObject().apply {
+                            put("id", draft.id); put("businessId", draft.businessId); put("clientRequestId", draft.clientRequestId)
+                            put("title", draft.title); put("platformTarget", draft.platformTarget); put("festivalId", draft.festivalId ?: JSONObject.NULL)
+                            put("headline", draft.headline); put("caption", draft.caption); put("ctaText", draft.ctaText)
+                            put("hashtags", JSONArray(draft.hashtags)); put("posterTemplateId", draft.posterTemplateId)
+                            put("explicitOfferText", draft.explicitOfferText ?: JSONObject.NULL); put("status", draft.status)
+                            put("version", draft.version); put("reviewerNote", draft.reviewerNote ?: JSONObject.NULL)
+                            put("providerModel", draft.providerModel); put("createdAt", draft.createdAt?.toDate()?.time ?: JSONObject.NULL)
+                            put("updatedAt", draft.updatedAt?.toDate()?.time ?: JSONObject.NULL)
+                        })
+                    } })
+                }
+            })
+            root.put("events", JSONObject().apply {
+                eventsFlow.value.forEach { (businessId, events) ->
+                    put(businessId, JSONArray().apply { events.forEach { event ->
+                        put(JSONObject().apply {
+                            put("id", event.id); put("businessId", event.businessId); put("title", event.title); put("dateIso", event.dateIso)
+                            put("country", event.country); put("state", event.state); put("language", event.language)
+                            put("dateType", event.dateType); put("dateSource", event.dateSource)
+                            put("verificationStatus", event.verificationStatus); put("businessRelevance", event.businessRelevance)
+                            put("category", event.category); put("suggestedAngle", event.suggestedAngle)
+                            put("createdAt", event.createdAt?.toDate()?.time ?: JSONObject.NULL)
+                        })
+                    } })
+                }
+            })
+            root.put("audit", JSONObject().apply {
+                auditLogsFlow.value.forEach { (businessId, logs) ->
+                    put(businessId, JSONArray().apply { logs.forEach { log ->
+                        put(JSONObject().apply {
+                            put("id", log.id); put("businessId", log.businessId); put("trustOrigin", log.trustOrigin)
+                            put("action", log.action); put("targetType", log.targetType); put("targetId", log.targetId)
+                            put("fromStatus", log.fromStatus ?: JSONObject.NULL); put("toStatus", log.toStatus ?: JSONObject.NULL)
+                            put("draftVersion", log.draftVersion ?: JSONObject.NULL); put("summary", log.summary)
+                            put("createdAt", log.createdAt?.toDate()?.time ?: JSONObject.NULL)
+                        })
+                    } })
+                }
+            })
+            context?.getSharedPreferences("brandflow_local_guest", Context.MODE_PRIVATE)
+                ?.edit()?.putString(guestSessionId, root.toString())?.apply()
+        }
+    }
+
+    private fun restoreLocalData() {
+        runCatching {
+            val raw = context?.getSharedPreferences("brandflow_local_guest", Context.MODE_PRIVATE)
+                ?.getString(guestSessionId, null) ?: return
+            val root = JSONObject(raw)
+            val businesses = root.optJSONArray("businesses") ?: JSONArray()
+            businessesFlow.value = (0 until businesses.length()).map { i ->
+                val item = businesses.getJSONObject(i)
+                BusinessWorkspace(
+                    id = item.getString("id"), ownerUid = guestSessionId, name = item.getString("name"),
+                    industry = item.getString("industry"), region = item.getString("region"),
+                    automationMode = item.optString("automationMode", AutomationMode.APPROVAL_REQUIRED.name),
+                    createdAt = item.timestamp("createdAt"), updatedAt = item.timestamp("updatedAt")
+                )
+            }
+            val guidelines = root.optJSONArray("guidelines") ?: JSONArray()
+            guidelinesFlow.value = (0 until guidelines.length()).associate { i ->
+                val item = guidelines.getJSONObject(i)
+                val businessId = item.getString("businessId")
+                businessId to BrandGuideline(
+                    ownerUid = guestSessionId, businessId = businessId, tagline = item.optString("tagline"),
+                    voiceTone = item.optString("voiceTone", "Clear, modern, trustworthy"),
+                    targetAudience = item.optString("targetAudience"), primaryColorHex = item.optString("primaryColorHex", "#665EF3"),
+                    accentColorHex = item.optString("accentColorHex", "#12B76A"), contactLine = item.optString("contactLine"),
+                    bannedPhrases = item.optJSONArray("bannedPhrases").strings(), updatedAt = item.timestamp("updatedAt")
+                )
+            }
+            draftsFlow.value = root.optJSONObject("drafts").asMap { businessId, array ->
+                (0 until array.length()).map { i ->
+                    val item = array.getJSONObject(i)
+                    CampaignDraft(
+                        id = item.getString("id"), ownerUid = guestSessionId, businessId = businessId,
+                        clientRequestId = item.optString("clientRequestId"), title = item.optString("title"),
+                        platformTarget = item.optString("platformTarget"), festivalId = item.nullableString("festivalId"),
+                        headline = item.optString("headline"), caption = item.optString("caption"), ctaText = item.optString("ctaText"),
+                        hashtags = item.optJSONArray("hashtags").strings(), posterTemplateId = item.optString("posterTemplateId"),
+                        explicitOfferText = item.nullableString("explicitOfferText"), status = item.optString("status"),
+                        version = item.optLong("version", 1L), reviewerNote = item.nullableString("reviewerNote"),
+                        providerModel = item.optString("providerModel"), createdAt = item.timestamp("createdAt"), updatedAt = item.timestamp("updatedAt")
+                    )
+                }
+            }
+            eventsFlow.value = root.optJSONObject("events").asMap { businessId, array ->
+                (0 until array.length()).map { i ->
+                    val item = array.getJSONObject(i)
+                    MarketingEvent(
+                        id = item.getString("id"), ownerUid = guestSessionId, businessId = businessId, title = item.optString("title"),
+                        dateIso = item.optString("dateIso"), country = item.optString("country"), state = item.optString("state"),
+                        language = item.optString("language"), dateType = item.optString("dateType"), dateSource = item.optString("dateSource"),
+                        verificationStatus = item.optString("verificationStatus"), businessRelevance = item.optString("businessRelevance"),
+                        category = item.optString("category"), suggestedAngle = item.optString("suggestedAngle"), createdAt = item.timestamp("createdAt")
+                    )
+                }
+            }
+            auditLogsFlow.value = root.optJSONObject("audit").asMap { businessId, array ->
+                (0 until array.length()).map { i ->
+                    val item = array.getJSONObject(i)
+                    AuditLogEntry(
+                        id = item.getString("id"), ownerUid = guestSessionId, businessId = businessId, actorUid = guestSessionId,
+                        trustOrigin = item.optString("trustOrigin"), action = item.optString("action"), targetType = item.optString("targetType"),
+                        targetId = item.optString("targetId"), fromStatus = item.nullableString("fromStatus"), toStatus = item.nullableString("toStatus"),
+                        draftVersion = if (item.isNull("draftVersion")) null else item.optLong("draftVersion"), summary = item.optString("summary"),
+                        createdAt = item.timestamp("createdAt")
+                    )
+                }
+            }
+        }
+    }
+
+    private fun JSONObject.timestamp(key: String): Timestamp? =
+        if (isNull(key) || !has(key)) null else Timestamp(Date(optLong(key)))
+
+    private fun JSONObject.nullableString(key: String): String? =
+        if (isNull(key) || !has(key)) null else optString(key).takeIf { it.isNotBlank() }
+
+    private fun JSONArray?.strings(): List<String> =
+        if (this == null) emptyList() else (0 until length()).map { optString(it) }
+
+    private fun <T> JSONObject?.asMap(mapper: (String, JSONArray) -> List<T>): Map<String, List<T>> {
+        if (this == null) return emptyMap()
+        val result = mutableMapOf<String, List<T>>()
+        val keys = keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            result[key] = mapper(key, optJSONArray(key) ?: JSONArray())
+        }
+        return result
     }
 
     companion object {

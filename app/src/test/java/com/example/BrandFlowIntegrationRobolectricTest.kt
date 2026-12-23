@@ -5,12 +5,14 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.example.brandflow.data.ai.FirebaseAiContentProvider
 import com.example.brandflow.data.ai.StructuredAiModelInvoker
+import com.example.brandflow.data.repository.GuestBrandFlowStore
 import com.example.brandflow.data.storage.LocalBrandAssetStore
 import com.example.brandflow.domain.ai.AiCampaignBrief
 import com.example.brandflow.domain.ai.AiFailureReason
 import com.example.brandflow.domain.ai.AiModelConfig
 import com.example.brandflow.domain.ai.AiResult
 import com.example.brandflow.domain.model.BrandGuideline
+import com.example.brandflow.domain.model.AutomationMode
 import com.example.brandflow.domain.model.CampaignPlatform
 import com.example.brandflow.domain.model.PosterTemplateId
 import com.example.brandflow.domain.poster.DeterministicPosterRenderer
@@ -19,6 +21,7 @@ import com.example.brandflow.domain.poster.PosterSpec
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,6 +35,39 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class BrandFlowIntegrationRobolectricTest {
+
+    @Test
+    fun `guest workspace restores from app private storage after recreating store`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val guestId = "guest_persistence_test"
+        context.getSharedPreferences("brandflow_local_guest", Context.MODE_PRIVATE).edit().clear().commit()
+
+        val firstStore = GuestBrandFlowStore(guestId, context)
+        val businessId = firstStore.createBusiness(
+            name = "Kovai Craft Roasters",
+            industry = "Specialty Coffee",
+            region = "IN-TN",
+            automationMode = AutomationMode.APPROVAL_REQUIRED
+        ).getOrThrow()
+        firstStore.saveBrandGuideline(
+            businessId = businessId,
+            tagline = "Small batch, freshly roasted",
+            voiceTone = "Warm and local",
+            targetAudience = "Coffee lovers nearby",
+            primaryColorHex = "#123456",
+            accentColorHex = "#654321",
+            contactLine = "",
+            bannedPhrases = emptyList()
+        ).getOrThrow()
+
+        val restoredStore = GuestBrandFlowStore(guestId, context)
+        assertEquals("Kovai Craft Roasters", restoredStore.observeBusinesses(guestId).first().single().name)
+        assertEquals(
+            "Warm and local",
+            restoredStore.observeBrandGuideline(guestId, businessId).first()?.voiceTone
+        )
+        context.getSharedPreferences("brandflow_local_guest", Context.MODE_PRIVATE).edit().clear().commit()
+    }
 
     private val testGuideline = BrandGuideline(
         ownerUid = "uid_1",
