@@ -176,4 +176,24 @@ class BrandFlowUiRobolectricTest {
         composeRule.waitForIdle()
         org.junit.Assert.assertTrue(guestClicked)
     }
+
+    @Test
+    fun `login screen offers guest mode when firebase is not configured`() {
+        composeRule.setContent {
+            BrandFlowTheme {
+                com.example.brandflow.ui.screens.AuthScreen(
+                    onAuthSuccess = {},
+                    onContinueAsGuest = {},
+                    googleSignInEnabled = false,
+                    enableAutoSignIn = false,
+                    introDurationMs = 0L
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Firebase sign-in is not configured in this build. Continue as guest to try local workflows.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("continue_as_guest_button").assertIsDisplayed()
+    }
 }
