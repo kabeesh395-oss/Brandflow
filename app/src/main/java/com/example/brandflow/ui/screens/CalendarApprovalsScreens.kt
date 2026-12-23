@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 9365)
-Total output lines: 843
-
 package com.example.brandflow.ui.screens
 
 import androidx.activity.compose.BackHandler
@@ -383,7 +380,36 @@ fun ApprovalsAuditScreen(
                         Text(
                             text = "No drafts in this filter yet. Generate and save a campaign in AI Content Studio.",
                             style = MaterialTheme.typography.bodyMedium,
-                           …365 tokens truncated… Phase 2 backend.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                items(filteredDrafts, key = { it.id }) { draft ->
+                    DraftApprovalCard(
+                        draft = draft,
+                        isSaving = isSaving,
+                        onEdit = { editingDraft = draft },
+                        onOpenPoster = { onOpenInPoster(draft.id) },
+                        onRequestTransition = { target ->
+                            if (target == DraftStatus.APPROVED || target == DraftStatus.CHANGES_REQUESTED) {
+                                reviewTarget = draft to target
+                            } else {
+                                onTransitionDraft(draft, target, null)
+                            }
+                        }
+                    )
+                }
+            }
+        } else {
+            item {
+                Surface(
+                    color = PendingAmberContainer,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Text(
+                        text = "Trust Boundary Notice: These records are CLIENT_APPEND_ONLY (immutable updates/deletes enforced in Firestore rules, but not server-verified tamper-proof). Server-verified audit trails for social publishing, OAuth, and RBAC require Phase 2 backend.",
                         style = MaterialTheme.typography.bodySmall,
                         color = PendingAmber,
                         modifier = Modifier.fillMaxWidth().padding(12.dp)
