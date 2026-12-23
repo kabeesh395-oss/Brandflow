@@ -67,9 +67,9 @@ fun AuthScreen(
     onAuthSuccess: () -> Unit,
     modifier: Modifier = Modifier,
     onContinueAsGuest: () -> Unit = {},
+    googleSignInEnabled: Boolean = true,
     enableAutoSignIn: Boolean = true,
-    introDurationMs: Long = 1400L,
-    googleSignInAvailable: Boolean = true
+    introDurationMs: Long = 1400L
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -79,8 +79,8 @@ fun AuthScreen(
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(enableAutoSignIn, googleSignInAvailable) {
-        if (enableAutoSignIn && googleSignInAvailable) {
+    LaunchedEffect(enableAutoSignIn, googleSignInEnabled) {
+        if (enableAutoSignIn && googleSignInEnabled) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -121,7 +121,7 @@ fun AuthScreen(
                 CleanLoginStage(
                     isSigningIn = isSigningIn,
                     authError = authError,
-                    googleSignInAvailable = googleSignInAvailable,
+                    googleSignInEnabled = googleSignInEnabled,
                     onGoogleSignInClick = {
                         authError = null
                         isSigningIn = true
@@ -208,7 +208,7 @@ private fun BrandIntroStage(
 private fun CleanLoginStage(
     isSigningIn: Boolean,
     authError: String?,
-    googleSignInAvailable: Boolean,
+    googleSignInEnabled: Boolean,
     onGoogleSignInClick: () -> Unit,
     onContinueAsGuestClick: () -> Unit
 ) {
@@ -253,12 +253,7 @@ private fun CleanLoginStage(
 
             Spacer(modifier = Modifier.weight(1.35f))
 
-            val authNotice = authError ?: if (!googleSignInAvailable) {
-                "Google Sign-In is unavailable in this build. You can continue as a guest."
-            } else {
-                null
-            }
-            if (authNotice != null) {
+            if (authError != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     shape = MaterialTheme.shapes.medium,
@@ -267,7 +262,7 @@ private fun CleanLoginStage(
                         .padding(bottom = 14.dp)
                 ) {
                     Text(
-                        text = authNotice,
+                        text = authError,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(14.dp)
@@ -275,41 +270,40 @@ private fun CleanLoginStage(
                 }
             }
 
-            // Clean Sign in with Google button anchored at the bottom
-            Button(
-                onClick = onGoogleSignInClick,
-                enabled = googleSignInAvailable && !isSigningIn,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .testTag("google_sign_in_button"),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CrispWhite,
-                    contentColor = Mirage,
-                    disabledContainerColor = CrispWhite.copy(alpha = 0.72f),
-                    disabledContentColor = Mirage.copy(alpha = 0.6f)
-                )
-            ) {
-                if (isSigningIn) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = Mirage,
-                        strokeWidth = 2.dp
+            if (googleSignInEnabled) {
+                Button(
+                    onClick = onGoogleSignInClick,
+                    enabled = !isSigningIn,
+                    modifier = Modifier.fillMaxWidth().height(56.dp).testTag("google_sign_in_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CrispWhite,
+                        contentColor = Mirage,
+                        disabledContainerColor = CrispWhite.copy(alpha = 0.72f),
+                        disabledContentColor = Mirage.copy(alpha = 0.6f)
                     )
-                } else {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        GoogleGMark(modifier = Modifier.size(20.dp))
-                        Text(
-                            text = "Sign in with Google",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Mirage
-                        )
+                ) {
+                    if (isSigningIn) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Mirage, strokeWidth = 2.dp)
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GoogleGMark(modifier = Modifier.size(20.dp))
+                            Text("Sign in with Google", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Mirage)
+                        }
                     }
+                }
+            } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                ) {
+                    Text(
+                        "Firebase sign-in is not configured in this build. Continue as guest to try local workflows.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
                 }
             }
 

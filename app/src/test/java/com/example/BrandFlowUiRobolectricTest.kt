@@ -1,7 +1,6 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -151,23 +150,6 @@ class BrandFlowUiRobolectricTest {
     }
 
     @Test
-    fun `app explains unavailable Google sign in and still opens the guest workspace without Firebase`() {
-        composeRule.setContent {
-            BrandFlowTheme {
-                BrandFlowApp(firebaseAuth = null)
-            }
-        }
-        composeRule.mainClock.advanceTimeBy(2_000L)
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("Google Sign-In is unavailable in this build. You can continue as a guest.")
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag("google_sign_in_button").assertIsNotEnabled()
-        composeRule.onNodeWithTag("continue_as_guest_button").performClick()
-        composeRule.onNodeWithText("GUEST SESSION • TEMPORARY").assertIsDisplayed()
-    }
-
-    @Test
     fun `intro screen transitions cleanly to uncluttered google and guest login screen`() {
         var guestClicked = false
         composeRule.setContent {
@@ -195,4 +177,42 @@ class BrandFlowUiRobolectricTest {
         composeRule.waitForIdle()
         org.junit.Assert.assertTrue(guestClicked)
     }
+
+    @Test
+    fun `login screen offers guest mode when firebase is not configured`() {
+        composeRule.setContent {
+            BrandFlowTheme {
+                com.example.brandflow.ui.screens.AuthScreen(
+                    onAuthSuccess = {},
+                    onContinueAsGuest = {},
+                    googleSignInEnabled = false,
+                    enableAutoSignIn = false,
+                    introDurationMs = 0L
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Firebase sign-in is not configured in this build. Continue as guest to try local workflows.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("continue_as_guest_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun `app explains unavailable Google sign in and still opens the guest workspace without Firebase`() {
+        composeRule.setContent {
+            BrandFlowTheme {
+                BrandFlowApp(firebaseAuth = null)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(2_000L)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Firebase sign-in is not configured in this build. Continue as guest to try local workflows.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("continue_as_guest_button").performClick()
+        composeRule.onNodeWithText("GUEST SESSION • TEMPORARY").assertIsDisplayed()
+    }
+
 }

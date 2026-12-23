@@ -80,17 +80,18 @@ internal fun BrandFlowApp(firebaseAuth: FirebaseAuth?) {
     var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
     var guestSessionId by remember { mutableStateOf<String?>(null) }
 
-    if (firebaseAuth != null) {
-        DisposableEffect(firebaseAuth) {
-            val listener = FirebaseAuth.AuthStateListener { auth ->
-                currentUser = auth.currentUser
-                if (auth.currentUser != null) {
+    DisposableEffect(firebaseAuth) {
+        val listener = firebaseAuth?.let { auth ->
+            FirebaseAuth.AuthStateListener {
+                currentUser = it.currentUser
+                if (it.currentUser != null) {
                     guestSessionId = null
                 }
-            }
-            firebaseAuth.addAuthStateListener(listener)
-            onDispose {
-                firebaseAuth.removeAuthStateListener(listener)
+            }.also(auth::addAuthStateListener)
+        }
+        onDispose {
+            if (listener != null) {
+                firebaseAuth?.removeAuthStateListener(listener)
             }
         }
     }
@@ -104,7 +105,7 @@ internal fun BrandFlowApp(firebaseAuth: FirebaseAuth?) {
         val activeGuestId = guestSessionId
         when {
             user != null -> {
-                // Key by uid so signing out or switching Google accounts disposes all previous listeners & ViewModels.
+                // Key by uid so signing out or switching Google accounts disposes previous listeners and ViewModels.
                 key(user.uid) {
                     AuthenticatedStudioShell(
                         ownerUid = user.uid,
@@ -116,7 +117,7 @@ internal fun BrandFlowApp(firebaseAuth: FirebaseAuth?) {
             }
 
             activeGuestId != null -> {
-                // Temporary in-memory guest session — zero Firebase Auth or Firestore calls.
+                // Temporary in-memory guest session — no Firebase Auth or Firestore calls.
                 key(activeGuestId) {
                     AuthenticatedStudioShell(
                         ownerUid = activeGuestId,
@@ -129,11 +130,11 @@ internal fun BrandFlowApp(firebaseAuth: FirebaseAuth?) {
 
             else -> {
                 AuthScreen(
+                    googleSignInEnabled = googleSignInAvailable,
                     onAuthSuccess = {
                         guestSessionId = null
                         currentUser = firebaseAuth?.currentUser
                     },
-                    googleSignInAvailable = googleSignInAvailable,
                     onContinueAsGuest = {
                         guestSessionId = "guest_${UUID.randomUUID().toString().replace("-", "").take(10)}"
                     }

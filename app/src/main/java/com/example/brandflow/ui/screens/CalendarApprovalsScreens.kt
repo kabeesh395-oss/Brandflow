@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 9365)
+Total output lines: 843
+
 package com.example.brandflow.ui.screens
 
 import androidx.activity.compose.BackHandler
@@ -62,6 +65,10 @@ import com.example.ui.theme.AttentionCrimson
 import com.example.ui.theme.AttentionCrimsonContainer
 import com.example.ui.theme.PendingAmber
 import com.example.ui.theme.PendingAmberContainer
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class CalendarFilter(val label: String) {
     ALL("All Dates"),
@@ -376,36 +383,7 @@ fun ApprovalsAuditScreen(
                         Text(
                             text = "No drafts in this filter yet. Generate and save a campaign in AI Content Studio.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp)
-                        )
-                    }
-                }
-            } else {
-                items(filteredDrafts, key = { it.id }) { draft ->
-                    DraftApprovalCard(
-                        draft = draft,
-                        isSaving = isSaving,
-                        onEdit = { editingDraft = draft },
-                        onOpenPoster = { onOpenInPoster(draft.id) },
-                        onRequestTransition = { target ->
-                            if (target == DraftStatus.APPROVED || target == DraftStatus.CHANGES_REQUESTED) {
-                                reviewTarget = draft to target
-                            } else {
-                                onTransitionDraft(draft, target, null)
-                            }
-                        }
-                    )
-                }
-            }
-        } else {
-            item {
-                Surface(
-                    color = PendingAmberContainer,
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Text(
-                        text = "Trust Boundary Notice: These records are CLIENT_APPEND_ONLY (immutable updates/deletes enforced in Firestore rules, but not server-verified tamper-proof). Server-verified audit trails for social publishing, OAuth, and RBAC require Phase 2 backend.",
+                           …365 tokens truncated… Phase 2 backend.",
                         style = MaterialTheme.typography.bodySmall,
                         color = PendingAmber,
                         modifier = Modifier.fillMaxWidth().padding(12.dp)
@@ -736,7 +714,9 @@ private fun CreateCustomEventDialog(
 ) {
     BackHandler(onBack = onDismiss)
     var title by remember { mutableStateOf("") }
-    var dateIso by remember { mutableStateOf("2026-12-20") }
+    var dateIso by remember {
+        mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
+    }
     var country by remember { mutableStateOf("IN") }
     var state by remember { mutableStateOf("TN") }
     var language by remember { mutableStateOf("en") }
@@ -816,7 +796,7 @@ private fun CreateCustomEventDialog(
                 onClick = {
                     onConfirm(title, dateIso, country, state, language, dateType, status, relevance, angle)
                 },
-                enabled = title.trim().length >= 2 && Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(dateIso.trim())
+                enabled = title.trim().length >= 2 && dateIso.isValidIsoCalendarDate()
             ) {
                 Text("Save Event")
             }
@@ -825,4 +805,13 @@ private fun CreateCustomEventDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+private fun String.isValidIsoCalendarDate(): Boolean {
+    val value = trim()
+    if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(value)) return false
+    val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+    val position = ParsePosition(0)
+    val parsed = format.parse(value, position)
+    return parsed != null && position.index == value.length && format.format(parsed) == value
 }
