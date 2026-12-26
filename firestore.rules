@@ -35,6 +35,32 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    // Rules cannot iterate over list elements. The bounded lists used by
+    // this schema contain at most 20 strings, so validate every occupied slot.
+    function isBoundedStringList(value, maxSize) {
+      return value is list && value.size() <= maxSize &&
+             (value.size() <= 0 || value[0] is string) &&
+             (value.size() <= 1 || value[1] is string) &&
+             (value.size() <= 2 || value[2] is string) &&
+             (value.size() <= 3 || value[3] is string) &&
+             (value.size() <= 4 || value[4] is string) &&
+             (value.size() <= 5 || value[5] is string) &&
+             (value.size() <= 6 || value[6] is string) &&
+             (value.size() <= 7 || value[7] is string) &&
+             (value.size() <= 8 || value[8] is string) &&
+             (value.size() <= 9 || value[9] is string) &&
+             (value.size() <= 10 || value[10] is string) &&
+             (value.size() <= 11 || value[11] is string) &&
+             (value.size() <= 12 || value[12] is string) &&
+             (value.size() <= 13 || value[13] is string) &&
+             (value.size() <= 14 || value[14] is string) &&
+             (value.size() <= 15 || value[15] is string) &&
+             (value.size() <= 16 || value[16] is string) &&
+             (value.size() <= 17 || value[17] is string) &&
+             (value.size() <= 18 || value[18] is string) &&
+             (value.size() <= 19 || value[19] is string);
+    }
+
     function isNonLocalUriString(val, maxLen) {
       return val is string &&
              val.size() >= 1 &&
@@ -86,9 +112,7 @@ service cloud.firestore {
              data.primaryColorHex is string && data.primaryColorHex.matches('^#[0-9A-Fa-f]{6}$') &&
              data.accentColorHex is string && data.accentColorHex.matches('^#[0-9A-Fa-f]{6}$') &&
              data.contactLine is string && data.contactLine.size() <= 140 &&
-             data.bannedPhrases is list &&
-             data.bannedPhrases.size() <= 20 &&
-             (data.bannedPhrases.size() == 0 || data.bannedPhrases[0] is string) &&
+             isBoundedStringList(data.bannedPhrases, 20) &&
              (!('remoteAssetId' in data) || isNonLocalUriString(data.remoteAssetId, 128)) &&
              (!('remoteAssetProvider' in data) || (data.remoteAssetProvider is string && data.remoteAssetProvider.size() >= 2 && data.remoteAssetProvider.size() <= 64)) &&
              (!('remoteAssetObjectKey' in data) || isNonLocalUriString(data.remoteAssetObjectKey, 256)) &&
@@ -129,9 +153,7 @@ service cloud.firestore {
              data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 140 &&
              data.caption is string && data.caption.size() >= 5 && data.caption.size() <= 2200 &&
              data.ctaText is string && data.ctaText.size() >= 2 && data.ctaText.size() <= 80 &&
-             data.hashtags is list &&
-             data.hashtags.size() <= 15 &&
-             (data.hashtags.size() == 0 || data.hashtags[0] is string) &&
+             isBoundedStringList(data.hashtags, 15) &&
              data.posterTemplateId in ['EDITORIAL_FRAME', 'BOLD_PROMO_SPLIT', 'FESTIVAL_RIBBON'] &&
              (!('explicitOfferText' in data) || (data.explicitOfferText is string && data.explicitOfferText.size() <= 100)) &&
              isValidDraftStatus(data.status) &&
