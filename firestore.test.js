@@ -549,3 +549,26 @@ test("Marketing events enforce verification metadata and reject cross-business w
       .set(validEventPayload(ALICE_UID, BIZ_B))
   );
 });
+
+// All elements must match the Kotlin List<String> model, including later slots.
+test("Brand phrases and draft hashtags validate every element on creates and edits", async () => {
+  await seedBusiness(ALICE_UID, BIZ_A);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bizRef = aliceDb.collection("users").doc(ALICE_UID).collection("businesses").doc(BIZ_A);
+  const brandRef = bizRef.collection("brand").doc("guideline");
+  const draftRef = bizRef.collection("drafts").doc("draft_list_validation");
+  const phrases = Array.from({ length: 20 }, (_, index) => "phrase " + index);
+  const tags = Array.from({ length: 15 }, (_, index) => "#tag" + index);
+
+  await assertFails(brandRef.set({ ...validBrandGuidelinePayload(), bannedPhrases: ["valid", 42] }));
+  await assertSucceeds(brandRef.set({ ...validBrandGuidelinePayload(), bannedPhrases: phrases }));
+  await assertFails(brandRef.update({ bannedPhrases: [...phrases.slice(0, 19), null], updatedAt: pastTime(1000) }));
+  await assertFails(brandRef.update({ bannedPhrases: [...phrases, "extra"], updatedAt: pastTime(1000) }));
+  await assertSucceeds(brandRef.update({ bannedPhrases: [], updatedAt: pastTime(1000) }));
+
+  await assertFails(draftRef.set({ ...validDraftPayload(), hashtags: ["#valid", { text: "wrong type" }] }));
+  await assertSucceeds(draftRef.set({ ...validDraftPayload(), hashtags: tags }));
+  await assertFails(draftRef.update({ hashtags: [...tags.slice(0, 14), false], version: 2, updatedAt: pastTime(1000) }));
+  await assertFails(draftRef.update({ hashtags: [...tags, "#extra"], version: 2, updatedAt: pastTime(1000) }));
+  await assertSucceeds(draftRef.update({ hashtags: [], version: 2, updatedAt: pastTime(1000) }));
+});
