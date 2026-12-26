@@ -189,6 +189,17 @@ class BrandFlowDomainUnitTest {
     }
 
     @Test
+    fun `brand claim guard requires complete authorized currency and amount`() {
+        val offer = sampleBrief(explicitOffer = "Introductory offer Rs. 1,499.00")
+        assertTrue(BrandClaimGuard.validate(sampleDraft(caption = "Only ₹499"), offer) is ClaimGuardResult.Blocked)
+        assertTrue(BrandClaimGuard.validate(sampleDraft(caption = "Only $1499"), sampleBrief(explicitOffer = "₹1499")) is ClaimGuardResult.Blocked)
+        assertTrue(BrandClaimGuard.validate(sampleDraft(caption = "Only ₹149.90"), offer) is ClaimGuardResult.Blocked)
+        assertTrue(BrandClaimGuard.validate(sampleDraft(caption = "Only ₹1499"), sampleBrief(explicitOffer = "Reach 1499 customers")) is ClaimGuardResult.Blocked)
+        assertEquals(ClaimGuardResult.Passed, BrandClaimGuard.validate(sampleDraft(caption = "Only ₹1499"), offer))
+        assertEquals(ClaimGuardResult.Passed, BrandClaimGuard.validate(sampleDraft(caption = "Only INR 1,499"), offer))
+    }
+
+    @Test
     fun `brand claim guard permits explicit user-supplied price and discount`() {
         val briefWithOffer = sampleBrief(explicitOffer = "Introductory tasting box ₹499 (15% off)")
         val groundedOfferDraft = sampleDraft(

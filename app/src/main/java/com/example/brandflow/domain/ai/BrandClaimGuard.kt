@@ -22,7 +22,7 @@ sealed interface ClaimGuardResult {
 object BrandClaimGuard {
 
     private val priceRegex = Regex(
-        """(?i)(?:₹|\$|€|£|\b(?:rs\.?|inr|usd|eur|gbp)\s*)\d[\d,]*(?:\.\d{1,2})?"""
+        """(?i)(₹|\$|€|£|\b(?:rs\.?|inr|usd|eur|gbp))\s*(\d+(?:,\d+)*(?:\.\d+)?)"""
     )
     // Match the whole percentage token, including decimal values and a trailing '%'.
     private val discountPercentRegex = Regex("""(?<![\d.])\d+(?:\.\d+)?\s*%""")
@@ -38,6 +38,17 @@ object BrandClaimGuard {
     private val phoneRegex = Regex(
         """(?<!\d)(?:\+?\d[\d\s\-()]{7,16}\d)(?!\d)"""
     )
+
+    private fun priceKey(match: MatchResult): Pair<String, java.math.BigDecimal> {
+        val currency = when (match.groupValues[1].lowercase().trimEnd('.')) {
+            "₹", "rs", "inr" -> "inr"
+            "$", "usd" -> "usd"
+            "€", "eur" -> "eur"
+            "£", "gbp" -> "gbp"
+            else -> error("Unexpected currency")
+        }
+        return currency to match.groupValues[2].replace(",", "").toBigDecimal().stripTrailingZeros()
+    }
 
     fun validate(
         draft: GeneratedCampaignDraft,
@@ -75,11 +86,11 @@ object BrandClaimGuard {
                 }
             }
 
-        // 2. Invented monetary prices
+        // 2. Invented monetary prices: require the exact authorized currency and amount.
+        val authorizedPrices = priceRegex.findAll(authorizedOfferSource).map(::priceKey).toSet()
         priceRegex.findAll(combinedGenerated).forEach { match ->
             val token = match.value.trim()
-            val digits = token.filter { it.isDigit() }
-            if (digits.isNotEmpty() && !authorizedOfferSource.contains(digits)) {
+            if (priceKey(match) !in authorizedPrices) {
                 violations += "Unverified price \"$token\" was not supplied in the campaign brief or offer."
             }
         }
