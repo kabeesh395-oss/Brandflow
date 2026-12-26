@@ -24,9 +24,8 @@ object BrandClaimGuard {
     private val priceRegex = Regex(
         """(?i)(?:₹|\$|€|£|\b(?:rs\.?|inr|usd|eur|gbp)\s*)\d[\d,]*(?:\.\d{1,2})?"""
     )
-    private val discountPercentRegex = Regex(
-        """(?i)\b\d{1,3}\s*%\s*(?:off|discount|cashback|savings|flat|extra)?\b"""
-    )
+    // Match the whole percentage token, including decimal values and a trailing '%'.
+    private val discountPercentRegex = Regex("""(?<![\d.])\d+(?:\.\d+)?\s*%""")
     private val promoFormulaRegex = Regex(
         """(?i)\b(?:buy\s*\d+\s*get\s*\d+|bogo|flat\s*\d+%|free\s+shipping|free\s+delivery|100%\s*guaranteed|lowest\s+price)\b"""
     )
@@ -85,12 +84,13 @@ object BrandClaimGuard {
             }
         }
 
-        // 3. Invented percentage discounts
+        // 3. Invented percentage discounts. Compare complete tokens, not substrings.
+        val authorizedPercentages = discountPercentRegex.findAll(authorizedOfferSource)
+            .map { match -> match.value.filterNot { it.isWhitespace() } }
+            .toSet()
         discountPercentRegex.findAll(combinedGenerated).forEach { match ->
             val token = match.value.trim()
-            val percentDigits = Regex("""\d{1,3}\s*%""").find(token)?.value?.replace(" ", "")
-            val normalizedSource = authorizedOfferSource.replace(" ", "")
-            if (percentDigits != null && !normalizedSource.contains(percentDigits)) {
+            if (token.filterNot { it.isWhitespace() } !in authorizedPercentages) {
                 violations += "Unverified discount \"$token\" was not supplied in the explicit offer."
             }
         }

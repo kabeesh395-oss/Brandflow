@@ -179,6 +179,16 @@ class BrandFlowDomainUnitTest {
     }
 
     @Test
+    fun `brand claim guard rejects partial and unapproved percentages`() {
+        val offer = sampleBrief(explicitOffer = "Special: 25% off")
+        assertTrue(BrandClaimGuard.validate(sampleDraft(caption = "Save 5% off"), offer) is ClaimGuardResult.Blocked)
+        assertTrue(BrandClaimGuard.validate(sampleDraft(caption = "Save 90%"), sampleBrief()) is ClaimGuardResult.Blocked)
+        assertTrue(BrandClaimGuard.validate(sampleDraft(caption = "Save 5% off"), sampleBrief(explicitOffer = "12.5% off")) is ClaimGuardResult.Blocked)
+        assertEquals(ClaimGuardResult.Passed, BrandClaimGuard.validate(sampleDraft(caption = "Save 25%"), offer))
+        assertEquals(ClaimGuardResult.Passed, BrandClaimGuard.validate(sampleDraft(caption = "Save 12.5% off"), sampleBrief(explicitOffer = "12.5 % off")))
+    }
+
+    @Test
     fun `brand claim guard permits explicit user-supplied price and discount`() {
         val briefWithOffer = sampleBrief(explicitOffer = "Introductory tasting box ₹499 (15% off)")
         val groundedOfferDraft = sampleDraft(
